@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AirBandXR</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            touch-action: manipulation;
+        }
+        .video-container {
+            position: relative;
+            width: 100%;
+            max-width: 960px;
+            aspect-ratio: 16 / 9;
+            margin: auto;
+            border-radius: 0.75rem;
+            overflow: hidden;
+            box-shadow: 0 10px 15px -3px rgb(0 0 0 / 0.1), 0 4px 6px -4px rgb(0 0 0 / 0.1);
+        }
+        #webcam, #overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            border-radius: 0.75rem;
+        }
+        #webcam { object-fit: cover; }
+        #hud {
+            position: absolute;
+            bottom: 1rem;
+            left: 1rem;
+            display: flex;
+            gap: 0.5rem;
+            background-color: rgba(0,0,0,0.5);
+            padding: 0.5rem;
+            border-radius: 0.5rem;
+            color: white;
+            font-size: 0.875rem;
+        }
+        .status-dot {
+            width: 12px; height: 12px; border-radius: 50%; display: inline-block;
+        }
+        .ok { background-color: #4ade80; }
+        .warn { background-color: #facc15; }
+        .err { background-color: #f87171; }
+        /* Toggle Switch styles */
+        .switch { position: relative; display: inline-block; width: 40px; height: 24px; }
+        .switch input { opacity: 0; width: 0; height: 0; }
+        .slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #4b5563; transition: .4s; border-radius: 24px; }
+        .slider:before { position: absolute; content: ""; height: 16px; width: 16px; left: 4px; bottom: 4px; background-color: white; transition: .4s; border-radius: 50%; }
+        input:checked + .slider { background-color: #3b82f6; }
+        input:checked + .slider:before { transform: translateX(16px); }
+    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body class="bg-gray-100 text-gray-800 dark:bg-gray-900 dark:text-gray-200 flex flex-col items-center min-h-screen p-4 transition-colors duration-300">
+
+    <div class="w-full max-w-5xl mx-auto">
+        <h1 class="text-3xl md:text-4xl font-bold text-center mb-2 text-gray-900 dark:text-white">AirBandXR</h1>
+        <p id="envHint" class="text-center text-yellow-500 dark:text-yellow-400 mb-4">Please use HTTPS or localhost to access the camera.</p>
+
+        <div class="video-container bg-gray-200 dark:bg-gray-800">
+            <video id="webcam" autoplay playsinline></video>
+            <canvas id="overlay"></canvas>
+            <div id="hud"></div>
+        </div>
+
+        <div class="controls mt-6 p-4 bg-white dark:bg-gray-800 rounded-xl shadow-lg">
+            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
+                <!-- Main Controls -->
+                <div class="lg:col-span-4 flex items-center space-x-3 p-3 bg-gray-100 dark:bg-gray-900 rounded-lg">
+                    <button id="startBtn" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg transition-colors disabled:bg-gray-500">Start</button>
+                    <button id="stopBtn" class="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-2 px-4 rounded-lg transition-colors disabled:bg-gray-500" disabled>Stop</button>
+                    <button id="muteBtn" class="bg-yellow-500 hover:bg-yellow-600 text-white font-bold p-2 rounded-lg transition-colors">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" clip-rule="evenodd" /><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" /></svg>
+                    </button>
+                    <div class="flex items-center space-x-2">
+                        <span id="camStatus" class="status-dot warn" title="Camera Status"></span>
+                    </div>
+                </div>
+
+                <!-- Active Inputs -->
+                <div class="lg:col-span-4 p-3 bg-gray-100 dark:bg-gray-700 rounded-lg">
+                    <h3 class="font-bold mb-2 text-center">Active Inputs</h3>
+                    <div class="flex justify-around items-center">
+                        <div class="flex items-center space-x-2"><label for="leftHandToggle">Left Hand</label><label class="switch"><input type="checkbox" id="leftHandToggle" checked><span class="slider"></span></label></div>
+                        <div class="flex items-center space-x-2"><label for="rightHandToggle">Right Hand</label><label class="switch"><input type="checkbox" id="rightHandToggle" checked><span class="slider"></span></label></div>
+                        <div class="flex items-center space-x-2"><label for="faceDrumsToggle">Face Drums</label><label class="switch"><input type="checkbox" id="faceDrumsToggle" checked><span class="slider"></span></label></div>
+                    </div>
+                </div>
+                
+                <!-- Recording -->
+                <div class="lg:col-span-4 p-3 bg-gray-100 dark:bg-gray-700 rounded-lg">
+                    <h3 class="font-bold mb-2 text-center">Recording</h3>
+                    <div class="flex items-center space-x-3">
+                        <button id="recordBtn" class="w-1/2 bg-green-600 hover:bg-green-700 text-white font-bold py-2 px-4 rounded-lg transition-colors disabled:bg-gray-500" disabled>Record</button>
+                        <div id="recordingStatus" class="w-1/2 text-center"></div>
+                    </div>
+                    <div id="downloadLinkContainer" class="mt-2 text-center"></div>
+                </div>
+
+                <!-- Instruments -->
+                <div class="flex items-center"><label for="leftInstrument" class="text-sm font-medium mr-3 whitespace-nowrap">Left Hand</label><select id="leftInstrument" class="w-full bg-gray-200 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-sm rounded-lg p-2"></select></div>
+                <div class="flex items-center"><label for="rightInstrument" class="text-sm font-medium mr-3 whitespace-nowrap">Right Hand</label><select id="rightInstrument" class="w-full bg-gray-200 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-sm rounded-lg p-2"></select></div>
+                <div class="flex items-center md:col-span-2"><label for="soundSetSel" class="text-sm font-medium mr-3 whitespace-nowrap">Sound Bank</label><select id="soundSetSel" class="w-full bg-gray-200 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-sm rounded-lg p-2"></select></div>
+                
+                <!-- Scale -->
+                <div class="flex items-center space-x-2"><label for="scaleRoot" class="text-sm font-medium">Scale</label><select id="scaleRoot" class="w-full bg-gray-200 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-sm rounded-lg p-2"><option>C4</option><option>C#4</option><option>D4</option><option>D#4</option><option>E4</option><option>F4</option><option>F#4</option><option>G4</option><option>G#4</option><option>A4</option><option>A#4</option><option>B4</option></select></div>
+                <div class="flex items-center"><select id="scaleType" class="w-full bg-gray-200 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-sm rounded-lg p-2"><option value="major">Major</option><option value="minor">Minor</option><option value="pentatonic">Pentatonic</option><option value="blues">Blues</option></select></div>
+                
+                <!-- Volume -->
+                <div class="flex items-center md:col-span-2"><label for="volume" class="text-sm font-medium mr-3">Volume</label><input id="volume" type="range" min="0" max="1" step="0.01" value="0.85" class="w-full h-2 bg-gray-300 dark:bg-gray-600 rounded-lg appearance-none cursor-pointer"></div>
+                
+                <!-- Settings -->
+                 <div class="flex items-center"><label for="perfMode" class="text-sm font-medium mr-3">Perf.</label><select id="perfMode" class="w-full bg-gray-200 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-sm rounded-lg p-2"><option value="speed">Speed</option><option value="balanced" selected>Balanced</option><option value="quality">Quality</option></select></div>
+                 <div class="flex items-center"><label for="mirror" class="text-sm font-medium mr-3">Mirror</label><select id="mirror" class="w-full bg-gray-200 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-sm rounded-lg p-2"><option value="1">On</option><option value="0">Off</option></select></div>
+                 <div class="flex items-center"><label for="draw" class="text-sm font-medium mr-3">Draw</label><select id="draw" class="w-full bg-gray-200 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-sm rounded-lg p-2"><option value="1">On</option><option value="0">Off</option></select></div>
+                 <div class="flex items-center"><label for="theme" class="text-sm font-medium mr-3">Theme</label><select id="theme" class="w-full bg-gray-200 dark:bg-gray-700 border border-gray-300 dark:border-gray-600 text-sm rounded-lg p-2"><option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option></select></div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import {
+            FilesetResolver,
+            HandLandmarker,
+            FaceLandmarker,
+            DrawingUtils
+        } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest";
+
+        // Official model URLs
+        const HAND_MODEL_URL = "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/latest/hand_landmarker.task";
+        const FACE_MODEL_URL = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/latest/face_landmarker.task";
+
+        /* ========= UI Elements ========= */
+        const envHint = document.getElementById('envHint');
+        const startBtn = document.getElementById('startBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        const muteBtn = document.getElementById('muteBtn');
+        const camStatus = document.getElementById('camStatus');
+        const webcamEl = document.getElementById('webcam');
+        const canvasEl = document.getElementById('overlay');
+        const ctx = canvasEl.getContext('2d');
+        const hudEl = document.getElementById('hud');
+        const leftInstrumentEl = document.getElementById('leftInstrument');
+        const rightInstrumentEl = document.getElementById('rightInstrument');
+        const scaleRootEl = document.getElementById('scaleRoot');
+        const scaleTypeEl = document.getElementById('scaleType');
+        const volumeEl = document.getElementById('volume');
+        const perfModeEl = document.getElementById('perfMode');
+        const mirrorEl = document.getElementById('mirror');
+        const drawEl = document.getElementById('draw');
+        const themeEl = document.getElementById('theme');
+        const leftHandToggle = document.getElementById('leftHandToggle');
+        const rightHandToggle = document.getElementById('rightHandToggle');
+        const faceDrumsToggle = document.getElementById('faceDrumsToggle');
+        const recordBtn = document.getElementById('recordBtn');
+        const recordingStatusEl = document.getElementById('recordingStatus');
+        const downloadLinkContainer = document.getElementById('downloadLinkContainer');
+        const soundSetSel = document.getElementById('soundSetSel');
+
+        /* ====== Sound Banks ====== */
+        const SOUND_SETS = {
+            electronic: ["Synth", "Piano", "Guitar", "Violin", "Brass", "Organ"],
+            regional: ["Accordion", "Tuba", "Trumpet", "Vihuela", "Bajo Sexto"]
+        };
+        let soundSet = localStorage.getItem('soundSet') || 'electronic';
+        soundSetSel.innerHTML = `<option value="electronic">Electronic</option><option value="regional">Regional</option>`;
+        soundSetSel.value = soundSet;
+        
+        /* ============ Global State ============ */
+        let vision, handLandmarker, faceLandmarker;
+        let isRunning = false;
+        let stream = null;
+        let mediaRecorder;
+        let recordedChunks = [];
+        let isRecording = false;
+
+        /* ============== Theme Manager ============== */
+        const applyTheme = (theme) => {
+            if (theme === 'dark' || (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                document.documentElement.classList.add('dark');
+            } else {
+                document.documentElement.classList.remove('dark');
+            }
+        };
+        themeEl.addEventListener('change', (e) => {
+            const newTheme = e.target.value;
+            localStorage.setItem('theme', newTheme);
+            applyTheme(newTheme);
+        });
+        window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+            if (localStorage.getItem('theme') === 'system') {
+                applyTheme('system');
+            }
+        });
+        // Initial theme load
+        const savedTheme = localStorage.getItem('theme') || 'system';
+        themeEl.value = savedTheme;
+        applyTheme(savedTheme);
+        
+        /* ============== Audio Engine ============== */
+        const AudioEngine = (() => {
+            const AC = window.AudioContext || window.webkitAudioContext;
+            const audioCtx = new AC({ latencyHint: 'interactive' });
+            const masterGain = audioCtx.createGain();
+            masterGain.gain.value = 0.85;
+            const limiter = audioCtx.createDynamicsCompressor();
+            limiter.threshold.value = -8; limiter.knee.value = 14; limiter.ratio.value = 12;
+            limiter.attack.value = 0.002; limiter.release.value = 0.09;
+            limiter.connect(masterGain);
+            masterGain.connect(audioCtx.destination);
+            
+            // Destination for recording
+            const recordDestination = audioCtx.createMediaStreamDestination();
+            masterGain.connect(recordDestination);
+
+            // --- Musical Utilities ---
+            const noteFreq = (note) => {
+                const A4 = 440;
+                const map = { C:0, 'C#':1, Db:1, D:2, 'D#':3, Eb:3, E:4, F:5, 'F#':6, Gb:6, G:7, 'G#':8, Ab:8, A:9, 'A#':10, Bb:10, B:11 };
+                const match = note.match(/^([A-G]#?|Bb|Db|Gb)(\d)$/);
+                if (!match) return 0;
+                const n = map[match[1]];
+                const o = parseInt(match[2], 10);
+                return A4 * Math.pow(2, (n - 9 + (o - 4) * 12) / 12);
+            };
+            
+            const buildScale = (root = "C4", type = "major") => {
+                const intervals = {
+                    major: [0, 2, 4, 5, 7, 9, 11, 12],
+                    minor: [0, 2, 3, 5, 7, 8, 10, 12],
+                    pentatonic: [0, 2, 4, 7, 9, 12],
+                    blues: [0, 3, 5, 6, 7, 10, 12]
+                }[type] || [0, 2, 4, 5, 7, 9, 11, 12];
+                const baseTable = { 'C':0, 'C#':1, 'D':2, 'D#':3, 'E':4, 'F':5, 'F#':6, 'G':7, 'G#':8, 'A':9, 'A#':10, 'B':11, 'Bb':10, 'Db':1, 'Gb':6, 'Ab':8, 'Eb':3 };
+                const match = root.match(/^([A-G]#?|Bb|Db|Gb)(\d)$/);
+                if (!match) return [];
+                const base = baseTable[match[1]];
+                const octave = parseInt(match[2], 10);
+                const names = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+                return intervals.map(semi => {
+                    const total = base + semi + octave * 12;
+                    return `${names[(total % 12 + 12) % 12]}${Math.floor(total / 12)}`;
+                });
+            };
+
+            const instrumentPresets = {
+                "Synth": o => { o.osc.type='sawtooth'; o.osc2.type='square'; o.filter.frequency.value=12000; },
+                "Piano": o => { o.osc.type='triangle'; o.osc2.type='square'; o.filter.frequency.value=6000; },
+                "Guitar": o => { o.osc.type='sawtooth'; o.osc2.type='sawtooth'; o.filter.frequency.value=4200; },
+                "Violin": o => { o.osc.type='sawtooth'; o.osc2.type='sawtooth'; o.filter.frequency.value=8000; },
+                "Brass": o => { o.osc.type='square'; o.osc2.type='square'; o.filter.frequency.value=5000; },
+                "Organ": o => { o.osc.type='square'; o.osc2.type='triangle'; o.filter.frequency.value=10000; },
+                "Accordion": o => { o.osc.type='sawtooth'; o.osc2.type='sawtooth'; o.detune = 8; o.osc.detune.value = -o.detune; o.osc2.detune.value = +o.detune; o.filter.frequency.value = 3500; o.filter.Q.value=0.8; },
+                "Tuba": o => { o.osc.type='sine'; o.osc2.type='square'; o.filter.frequency.value = 2200; o.filter.Q.value=0.7; o.envShape = {a:0.012, d:0.12, s:0.75}; },
+                "Trumpet": o => { o.osc.type='square'; o.osc2.type='sawtooth'; o.filter.frequency.value = 7500; o.filter.Q.value=0.9; o.pitchEnv = true; },
+                "Vihuela": o => { o.osc.type='triangle'; o.osc2.type='triangle'; o.filter.frequency.value = 3800; o.filter.Q.value=0.9; o.pluck = true; },
+                "Bajo Sexto": o => { o.osc.type='triangle'; o.osc2.type='triangle'; o.filter.frequency.value = 3800; o.filter.Q.value=0.9; o.pluck = true; }
+            };
+
+            const createVoice = (instrument = "Synth") => {
+                const v = {};
+                v.gain = audioCtx.createGain(); v.gain.gain.value = 0; v.gain.connect(limiter);
+                v.filter = audioCtx.createBiquadFilter(); v.filter.type = 'lowpass'; v.filter.frequency.value = 12000; v.filter.Q.value = 0.7; v.filter.connect(v.gain);
+                v.osc = audioCtx.createOscillator(); v.osc2 = audioCtx.createOscillator(); v.osc.frequency.value = 220; v.osc2.frequency.value = 220; v.osc.start(); v.osc2.start();
+                v.mix = audioCtx.createGain(); v.mix.gain.value = 0.72; v.osc.connect(v.mix); v.osc2.connect(v.mix); v.mix.connect(v.filter);
+                const presetFn = instrumentPresets[instrument];
+                if (presetFn) presetFn(v);
+                v.strike = (tone = 440, velo = 1) => {
+                    const now = audioCtx.currentTime;
+                    v.gain.gain.cancelScheduledValues(now);
+                    v.gain.gain.setValueAtTime(v.gain.gain.value, now);
+                    v.gain.gain.linearRampToValueAtTime(0.6 * velo, now + 0.01);
+                    v.gain.gain.linearRampToValueAtTime(0.4 * velo, now + 0.1);
+                    v.osc.frequency.exponentialRampToValueAtTime(Math.max(20, tone), now + 0.01);
+                    v.osc2.frequency.exponentialRampToValueAtTime(Math.max(20, tone * 0.999), now + 0.01);
+                };
+                v.release = (r = 0.12) => { v.gain.gain.cancelScheduledValues(audioCtx.currentTime); v.gain.gain.setTargetAtTime(0, audioCtx.currentTime, r); };
+                return v;
+            };
+
+            const Drums = (() => {
+                const playDrum = (type, vel = 1) => {
+                    const now = audioCtx.currentTime;
+                    if (type === 'kick') {
+                        const osc = audioCtx.createOscillator(); osc.type = 'sine';
+                        const gain = audioCtx.createGain();
+                        const f0 = (soundSet === 'regional') ? 90 : 120;
+                        const f1 = (soundSet === 'regional') ? 38 : 45;
+                        osc.frequency.setValueAtTime(f0, now);
+                        osc.frequency.exponentialRampToValueAtTime(f1, now + 0.18);
+                        gain.gain.setValueAtTime(0.95 * vel, now);
+                        gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.22);
+                        osc.connect(gain); gain.connect(limiter); osc.start(now); osc.stop(now + 0.25);
+                    } else if (type === 'snare' || type === 'hihat' || type === 'crash') {
+                         const noise = audioCtx.createBufferSource();
+                         const buf = audioCtx.createBuffer(1, audioCtx.sampleRate * 1.5, audioCtx.sampleRate);
+                         const data = buf.getChannelData(0); for(let i=0; i<data.length; i++) data[i]=Math.random()*2-1;
+                         noise.buffer = buf;
+                         const filter = audioCtx.createBiquadFilter();
+                         const gain = audioCtx.createGain();
+                         let dur = 0.1;
+                         if(type === 'snare') { filter.type = 'bandpass'; filter.frequency.value = 2000; gain.gain.value = vel; dur = 0.15; }
+                         if(type === 'hihat') { filter.type = 'highpass'; filter.frequency.value = 7000; gain.gain.value = 0.4 * vel; dur = 0.1; }
+                         if(type === 'crash') { filter.type = 'highpass'; filter.frequency.value = 5000; gain.gain.value = 0.6 * vel; dur = 0.8; }
+                         gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+                         noise.connect(filter); filter.connect(gain); gain.connect(limiter); noise.start(now); noise.stop(now + dur + 0.1);
+                    }
+                };
+                return { kick: ()=>playDrum('kick'), snare: ()=>playDrum('snare'), hihat: ()=>playDrum('hihat'), crash: ()=>playDrum('crash') };
+            })();
+
+            return {
+                ctx: audioCtx,
+                setVolume(v) { masterGain.gain.value = v; },
+                buildScale, noteFreq, createVoice, drums: Drums,
+                getRecordStream: () => recordDestination.stream
+            };
+        })();
+
+        /* ======== Scale & Note Mapping ======== */
+        let currentScale = AudioEngine.buildScale("C4", "major");
+        const fingerToDegree = { thumb: 0, index: 1, middle: 2, ring: 3, pinky: 4 };
+        const fingerMap = ["thumb", "index", "middle", "ring", "pinky"];
+
+        function degreeToFreq(degree, bias = 0) {
+            const idx = Math.min(currentScale.length - 1, Math.max(0, degree));
+            const noteName = currentScale[idx];
+            if (!noteName) return 0;
+            const baseFreq = AudioEngine.noteFreq(noteName);
+            return baseFreq * Math.pow(2, bias / 12);
+        }
+        function updateScale() { currentScale = AudioEngine.buildScale(scaleRootEl.value, scaleTypeEl.value); }
+
+        /* ======= Landmark Drawing ======= */
+        const drawingUtils = new DrawingUtils(ctx);
+        const drawResult = (result) => {
+            if (!drawEl.value === "1") return;
+            ctx.save();
+            result.handLandmarks?.forEach(lm => {
+                drawingUtils.drawConnectors(lm, HandLandmarker.HAND_CONNECTIONS, { color: "#5dd6ff", lineWidth: 3 });
+                drawingUtils.drawLandmarks(lm, { color: "#44d19f", radius: 4 });
+            });
+            result.faceLandmarks?.forEach(lm => drawingUtils.drawLandmarks(lm, { color: "#ffc857", radius: 1.5 }));
+            ctx.restore();
+        };
+
+        /* ============= Utilities ============= */
+        const getHandednessKey = (h) => h.toLowerCase().startsWith("left") ? "L" : "R";
+        const isFingerExtended = (lm, finger, handKey) => {
+            const indices = { thumb: [1,2,3,4], index: [5,6,7,8], middle: [9,10,11,12], ring: [13,14,15,16], pinky: [17,18,19,20] };
+            const [mcp, pip, , tip] = indices[finger].map(i => lm[i]);
+            if (finger === "thumb") return (handKey === "R") ? (tip.x > mcp.x + 0.06) : (tip.x < mcp.x - 0.06);
+            return (pip.y - tip.y) > 0.035;
+        };
+        const wristGain = (lm) => Math.min(1, Math.max(0, 1 - lm[0].y));
+        const lerp = (a, b, t) => a + (b - a) * t;
+
+        /* ======= Voice & State Management ======= */
+        const activeVoices = {};
+        const smoothYCoords = {};
+        const faceState = { blinkL: false, blinkR: false, mouth: false, tongue: false };
+        const edgeTrigger = (prev, now, threshold = 0.55) => !prev && now > threshold;
+
+        /* =========== Main Processing Logic =========== */
+        function processHands(result) {
+            if (!result || !result.handedness) return;
+            const activeHands = { L: false, R: false };
+
+            for (let i = 0; i < result.handedness.length; i++) {
+                const handKey = getHandednessKey(result.handedness[i][0].categoryName);
+                activeHands[handKey] = true;
+                if ((handKey === 'L' && !leftHandToggle.checked) || (handKey === 'R' && !rightHandToggle.checked)) continue;
+
+                const instrument = (handKey === "L") ? leftInstrumentEl.value : rightInstrumentEl.value;
+                const landmarks = result.landmarks[i];
+                const gain = wristGain(landmarks);
+
+                for (const finger of fingerMap) {
+                    const voiceKey = `${handKey}_${finger}`;
+                    const isExtended = isFingerExtended(landmarks, finger, handKey);
+
+                    if (isExtended) {
+                        const tip = landmarks[{ thumb: 4, index: 8, middle: 12, ring: 16, pinky: 20 }[finger]];
+                        const smoothKey = `${voiceKey}_tip`;
+                        smoothYCoords[smoothKey] = lerp(smoothYCoords[smoothKey] ?? tip.y, tip.y, 0.35);
+                        const pitchBias = Math.round((0.5 - smoothYCoords[smoothKey]) * 24);
+                        const freq = degreeToFreq(fingerToDegree[finger], pitchBias);
+                        
+                        if (!activeVoices[voiceKey]) activeVoices[voiceKey] = AudioEngine.createVoice(instrument);
+                        activeVoices[voiceKey].strike(freq, Math.max(0.2, gain));
+                    } else if (activeVoices[voiceKey]) {
+                        activeVoices[voiceKey].release();
+                        delete activeVoices[voiceKey];
+                    }
+                }
+            }
+            // Release voices for hands that are no longer detected
+            ['L', 'R'].forEach(handKey => {
+                if (!activeHands[handKey]) {
+                    fingerMap.forEach(finger => {
+                        const voiceKey = `${handKey}_${finger}`;
+                        if (activeVoices[voiceKey]) {
+                            activeVoices[voiceKey].release();
+                            delete activeVoices[voiceKey];
+                        }
+                    });
+                }
+            });
+        }
+
+        function processFace(result) {
+            if (!faceDrumsToggle.checked || !result || !result.faceBlendshapes || result.faceBlendshapes.length === 0) {
+                hudEl.innerHTML = '';
+                return;
+            }
+            const blendshapes = result.faceBlendshapes[0].categories.reduce((map, c) => (map[c.categoryName] = c.score, map), {});
+            const blinkL = blendshapes["eyeBlinkLeft"] ?? 0;
+            const blinkR = blendshapes["eyeBlinkRight"] ?? 0;
+            const mouthOpen = (blendshapes["mouthOpen"] ?? 0) + (blendshapes["jawOpen"] ?? 0) * 0.5;
+            const tongueOut = blendshapes["tongueOut"] ?? 0;
+
+            if (edgeTrigger(faceState.blinkL, blinkL)) AudioEngine.drums.hihat();
+            if (edgeTrigger(faceState.blinkR, blinkR)) AudioEngine.drums.crash();
+            if (edgeTrigger(faceState.mouth, mouthOpen, 0.6)) AudioEngine.drums.snare();
+            if ((blinkL > 0.6 && blinkR > 0.6) && !(faceState.blinkL && faceState.blinkR)) AudioEngine.drums.kick();
+
+            faceState.blinkL = blinkL > 0.55; faceState.blinkR = blinkR > 0.55;
+            faceState.mouth = mouthOpen > 0.6; faceState.tongue = tongueOut > 0.55;
+            hudEl.innerHTML = `<span class="pill">${faceState.blinkL ? '�️‍🗨️' : '👁️'} L</span><span class="pill">${faceState.blinkR ? '👁️‍🗨️' : '👁️'} R</span><span class="pill">${faceState.mouth ? '🗣️' : '🙂'}</span>`;
+        }
+
+        /* ========== Main Prediction Loop ========== */
+        let lastInferenceTime = 0;
+        async function predictionLoop() {
+            if (!isRunning) return;
+            const now = performance.now();
+            const minDelta = 1000 / { speed: 45, balanced: 30, quality: 20 }[perfModeEl.value];
+
+            if (now - lastInferenceTime >= minDelta) {
+                lastInferenceTime = now;
+                const results = {
+                    handLandmarks: (await handLandmarker.detectForVideo(webcamEl, now)).landmarks,
+                    faceLandmarks: (await faceLandmarker.detectForVideo(webcamEl, now)).faceLandmarks,
+                    faceBlendshapes: (await faceLandmarker.detectForVideo(webcamEl, now)).faceBlendshapes
+                };
+
+                ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
+                if (drawEl.value === "1") drawResult(results);
+                processHands({ landmarks: results.handLandmarks, handedness: (await handLandmarker.detectForVideo(webcamEl, now)).handedness });
+                processFace({ faceBlendshapes: results.faceBlendshapes });
+            }
+            requestAnimationFrame(predictionLoop);
+        }
+
+        /* =========== Camera / Model Setup =========== */
+        async function setupCamera() {
+            stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } } });
+            webcamEl.srcObject = stream;
+            return new Promise(resolve => webcamEl.onloadedmetadata = () => {
+                webcamEl.play();
+                canvasEl.width = webcamEl.videoWidth; canvasEl.height = webcamEl.videoHeight;
+                if (mirrorEl.value === "1") { ctx.translate(canvasEl.width, 0); ctx.scale(-1, 1); }
+                resolve();
+            });
+        }
+        
+        async function loadModels() {
+            vision = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@latest/wasm");
+            [handLandmarker, faceLandmarker] = await Promise.all([
+                HandLandmarker.createFromOptions(vision, { baseOptions: { modelAssetPath: HAND_MODEL_URL, delegate: "GPU" }, numHands: 2, runningMode: "VIDEO" }),
+                FaceLandmarker.createFromOptions(vision, { baseOptions: { modelAssetPath: FACE_MODEL_URL, delegate: "GPU" }, runningMode: "VIDEO", numFaces: 1, outputFaceBlendshapes: true })
+            ]);
+        }
+
+        /* =========== UI & Control Logic =========== */
+        function setInstrumentOptions(forSet) {
+            const instruments = SOUND_SETS[forSet];
+            const rebuild = sel => {
+                const prev = sel.value;
+                sel.innerHTML = instruments.map(x => `<option value="${x}">${x}</option>`).join('');
+                if (instruments.includes(prev)) sel.value = prev;
+            };
+            rebuild(leftInstrumentEl); rebuild(rightInstrumentEl);
+        }
+        setInstrumentOptions(soundSet);
+
+        // Event Listeners
+        soundSetSel.addEventListener('change', () => { soundSet = soundSetSel.value; localStorage.setItem('soundSet', soundSet); setInstrumentOptions(soundSet); });
+        scaleRootEl.addEventListener('change', updateScale);
+        scaleTypeEl.addEventListener('change', updateScale);
+        volumeEl.addEventListener('input', e => AudioEngine.setVolume(parseFloat(e.target.value)));
+
+        startBtn.addEventListener('click', async () => {
+            startBtn.disabled = true; startBtn.textContent = "Loading...";
+            try {
+                await AudioEngine.ctx.resume();
+                AudioEngine.setVolume(parseFloat(volumeEl.value));
+                await setupCamera();
+                await loadModels();
+                camStatus.className = "status-dot ok"; isRunning = true;
+                stopBtn.disabled = false; recordBtn.disabled = false;
+                startBtn.textContent = "Start";
+                predictionLoop();
+            } catch (err) {
+                console.error(err); camStatus.className = "status-dot err";
+                envHint.textContent = `Error: ${err?.message || err}`; envHint.style.display = 'block';
+                startBtn.disabled = false; startBtn.textContent = "Start";
+            }
+        });
+
+        stopBtn.addEventListener('click', () => {
+            isRunning = false;
+            if (isRecording) stopRecording();
+            stopBtn.disabled = true; recordBtn.disabled = true; startBtn.disabled = false;
+            camStatus.className = "status-dot warn";
+            Object.keys(activeVoices).forEach(key => activeVoices[key].release());
+            if (stream) stream.getTracks().forEach(t => t.stop());
+            stream = null;
+            ctx.clearRect(0, 0, canvasEl.width, canvasEl.height);
+            hudEl.innerHTML = '';
+        });
+
+        muteBtn.addEventListener('click', () => { AudioEngine.setVolume(0); volumeEl.value = 0; });
+        
+        // Recording Logic
+        function startRecording() {
+            recordedChunks = [];
+            const stream = AudioEngine.getRecordStream();
+            mediaRecorder = new MediaRecorder(stream, { mimeType: 'audio/webm;codecs=opus' });
+            mediaRecorder.ondataavailable = e => { if (e.data.size > 0) recordedChunks.push(e.data); };
+            mediaRecorder.onstop = () => {
+                const blob = new Blob(recordedChunks, { type: 'audio/webm' });
+                const url = URL.createObjectURL(blob);
+                downloadLinkContainer.innerHTML = `<a href="${url}" download="airbandxr_recording.webm" class="text-blue-500 hover:underline">Download Recording</a>`;
+            };
+            mediaRecorder.start();
+            isRecording = true;
+            recordBtn.textContent = "Stop Recording";
+            recordBtn.classList.replace('bg-green-600', 'bg-red-600');
+            recordBtn.classList.replace('hover:bg-green-700', 'hover:bg-red-700');
+            recordingStatusEl.textContent = "Recording...";
+            downloadLinkContainer.innerHTML = '';
+        }
+
+        function stopRecording() {
+            mediaRecorder.stop();
+            isRecording = false;
+            recordBtn.textContent = "Record";
+            recordBtn.classList.replace('bg-red-600', 'bg-green-600');
+            recordBtn.classList.replace('hover:bg-red-700', 'hover:bg-green-700');
+            recordingStatusEl.textContent = "Finished";
+        }
+
+        recordBtn.addEventListener('click', () => {
+            if (isRecording) stopRecording();
+            else startRecording();
+        });
+
+    </script>
+</body>
+</html>
+�
